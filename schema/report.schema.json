@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "honest-errors report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["score", "min", "counts", "results", "unsure", "optional", "unset", "starts", "notes"],
+  "properties": {
+    "score": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "null when nothing was judged. A result that is \"partly\" counts as half" },
+    "min": { "type": "number", "minimum": 0, "maximum": 100, "description": "The lowest score that is accepted" },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vague", "stuck", "silent", "partly", "clear"],
+      "properties": { "vague": { "$ref": "#/definitions/count" }, "stuck": { "$ref": "#/definitions/count" }, "silent": { "$ref": "#/definitions/count" }, "partly": { "$ref": "#/definitions/count" }, "clear": { "$ref": "#/definitions/count" } }
+    },
+    "results": {
+      "type": "array",
+      "description": "From worst to best",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["setting", "mistake", "verdict", "started", "message", "reason"],
+        "properties": {
+          "setting": { "type": "string" },
+          "mistake": { "type": "string" },
+          "verdict": { "enum": ["vague", "stuck", "silent", "partly", "clear"] },
+          "started": { "type": "boolean", "description": "The app started, in spite of the mistake" },
+          "message": { "type": ["string", "null"], "description": "What the app said. Real values are replaced by ***" },
+          "reason": { "type": "string" },
+          "file": { "type": "string", "description": "Where the code uses the setting, or where the example file lists it" },
+          "line": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "unsure": {
+      "type": "array",
+      "description": "Mistakes whose result says nothing about the message. They do not count",
+      "items": { "type": "object", "additionalProperties": false, "required": ["setting", "mistake", "reason"], "properties": { "setting": { "type": "string" }, "mistake": { "type": "string" }, "reason": { "type": "string" } } }
+    },
+    "optional": {
+      "type": "array",
+      "description": "From the config file. An empty list of mistakes means all of them",
+      "items": { "type": "object", "additionalProperties": false, "required": ["setting", "mistakes", "reason"], "properties": { "setting": { "type": "string" }, "mistakes": { "type": "array", "items": { "type": "string" } }, "reason": { "type": "string" } } }
+    },
+    "unset": { "type": "array", "items": { "type": "string" }, "description": "Settings without a value in a normal start" },
+    "starts": { "type": "integer", "minimum": 0, "description": "How often the app was started" },
+    "base": { "type": "string", "description": "With --base: the commit that the settings were compared with" },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  },
+  "definitions": { "count": { "type": "integer", "minimum": 0 } }
+}

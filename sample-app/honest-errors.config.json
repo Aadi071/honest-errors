@@ -1,0 +1,5 @@
+{
+  "start": "node server.mjs",
+  "ready": { "url": "http://localhost:4600", "seconds": 4 },
+  "envFile": ".env.test"
+}

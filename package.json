@@ -1,0 +1,62 @@
+{
+  "name": "honest-errors",
+  "version": "0.1.0",
+  "description": "Break your app's setup on purpose, one setting at a time, and check whether the error names the cause.",
+  "keywords": [
+    "environment-variables",
+    "dotenv",
+    "configuration",
+    "error-messages",
+    "onboarding",
+    "testing",
+    "developer-experience",
+    "github-actions"
+  ],
+  "license": "MIT",
+  "author": "Aadi071",
+  "homepage": "https://github.com/Aadi071/honest-errors#readme",
+  "bugs": "https://github.com/Aadi071/honest-errors/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aadi071/honest-errors.git"
+  },
+  "type": "module",
+  "bin": {
+    "honest-errors": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema/*": "./schema/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "windows"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "npm run build && tsc",
+    "test": "npm run build && vitest run",
+    "sample": "npm run build && node sample-app/try.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1",
+    "picomatch": "^4.0.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/picomatch": "^4.0.3",
+    "ajv": "^8.20.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

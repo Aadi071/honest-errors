@@ -1,0 +1,27 @@
+name: Wrong result
+description: A verdict is wrong, a setting was not found, or something kept running
+labels: [bug]
+body:
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `honest-errors`
+      description: Real values are replaced by `***`, but please read it before you post it
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: app
+    attributes:
+      label: What the app prints
+      description: Start it yourself with the same broken setting. A few lines of code that show the same are even better
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and why
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions of honest-errors and Node, and your system
