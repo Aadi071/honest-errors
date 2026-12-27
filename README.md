@@ -152,7 +152,7 @@ Real values are replaced by `***`, also parts of them such as the password in an
 
 ## Other work
 
-[ConfErr](https://github.com/lokeller/conferr) (2008) and [ConfDiagDetector](https://homes.cs.washington.edu/~mernst/pubs/inadequate-diagnostics-issta2015.pdf) (2015) are research tools with the same idea, for config files and for Java. To *write* good messages, use a library that checks the settings at the start, such as [Zod](https://zod.dev), [envalid](https://github.com/af/envalid) or [pydantic-settings](https://github.com/pydantic/pydantic-settings).
+[ConfErr](https://dslab.epfl.ch/research/conferr/) (2008) and [ConfDiagDetector](https://homes.cs.washington.edu/~mernst/pubs/inadequate-diagnostics-issta2015.pdf) (2015) are research tools with the same idea, for config files and for Java. To *write* good messages, use a library that checks the settings at the start, such as [Zod](https://zod.dev), [envalid](https://github.com/af/envalid) or [pydantic-settings](https://github.com/pydantic/pydantic-settings).
 
 ## Contributing
 
