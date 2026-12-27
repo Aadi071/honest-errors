@@ -3,7 +3,7 @@
   "title": "honest-errors report",
   "type": "object",
   "additionalProperties": false,
-  "required": ["score", "min", "counts", "results", "unsure", "optional", "unset", "starts", "notes"],
+  "required": ["score", "min", "counts", "results", "unsure", "optional", "startsWithout", "unset", "starts", "notes"],
   "properties": {
     "score": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "null when nothing was judged. A result that is \"partly\" counts as half" },
     "min": { "type": "number", "minimum": 0, "maximum": 100, "description": "The lowest score that is accepted" },
@@ -42,6 +42,7 @@
       "description": "From the config file. An empty list of mistakes means all of them",
       "items": { "type": "object", "additionalProperties": false, "required": ["setting", "mistakes", "reason"], "properties": { "setting": { "type": "string" }, "mistakes": { "type": "array", "items": { "type": "string" } }, "reason": { "type": "string" } } }
     },
+    "startsWithout": { "type": "array", "items": { "type": "string" }, "description": "Settings that the app starts without, and says nothing. They do not count when they are missing" },
     "unset": { "type": "array", "items": { "type": "string" }, "description": "Settings without a value in a normal start" },
     "starts": { "type": "integer", "minimum": 0, "description": "How often the app was started" },
     "base": { "type": "string", "description": "With --base: the commit that the settings were compared with" },

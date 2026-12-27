@@ -30,8 +30,8 @@ function groups(results: Result[]): Group[] {
 }
 
 /** One line that says how good it is. */
-export function headline({ score, counts, results, base, min }: Report): string {
-  if (score === null) return base ? "No new settings to check" : "Nothing could be judged";
+export function headline({ score, counts, results, startsWithout, base, min }: Report): string {
+  if (score === null) return startsWithout.length ? "No message to judge: the app starts as usual without these settings" : base ? "No new settings to check" : "Nothing could be judged";
   const of = `${counts.clear} of ${count(results.length, `${base ? "new " : ""}setup mistake`)} ${counts.clear === 1 ? "explains itself" : "explain themselves"}`;
   return `Score ${score}: ${of}${counts.partly ? `, ${counts.partly} partly` : ""}${min < 100 ? `. At least ${min} is needed` : ""}`;
 }
@@ -41,8 +41,9 @@ function rest(report: Report): string[] {
   return [
     ...[...Map.groupBy(report.unsure, ({ mistake, reason }) => `${mistake}. ${reason}`)].map(([why, all]) => `Not judged: ${all.map(({ setting }) => setting).join(", ")} ${why}`),
     ...report.optional.map(({ setting, mistakes, reason }) => `Optional: ${setting}${mistakes.length ? ` ${mistakes.join(", ")}` : ""}. ${reason}`),
+    ...(report.startsWithout.length ? [`Starts without: ${report.startsWithout.join(", ")}. ${report.startsWithout.length === 1 ? "It does" : "They do"} not count when missing. Check that ${report.startsWithout.length === 1 ? "it" : "each one"} has a good default`] : []),
     ...(report.unset.length ? [`Not checked, because ${report.unset.length === 1 ? "it has" : "they have"} no value in a normal start: ${report.unset.join(", ")}`] : []),
-    ...(report.counts.silent ? [`Silent is fine for a setting that is optional or has a good default. List it under "optional" in ${CONFIG_FILE}, with the reason`] : []),
+    ...(report.counts.silent ? [`Silent is fine for a setting that is optional or may be empty. List it under "optional" in ${CONFIG_FILE}, with the reason`] : []),
     ...report.notes.map((note) => `Note: ${note}`),
   ].map(visible);
 }

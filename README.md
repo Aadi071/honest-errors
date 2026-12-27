@@ -7,7 +7,7 @@ You start a project and see `Port should be >= 0 and < 65536. Received type numb
 ```
 $ npx honest-errors
 
-Score 16: 2 of 18 setup mistakes explain themselves, 2 partly
+Score 18: 2 of 16 setup mistakes explain themselves, 2 partly
 
   Vague   DB_PORT missing, wrong type
           | RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (NaN).
@@ -18,7 +18,7 @@ Score 16: 2 of 18 setup mistakes explain themselves, 2 partly
           Neither starts nor fails within 4 seconds. Never mentions QUEUE_URL
           server.mjs:6
 
-  Silent  SMTP_HOST missing, empty, nothing listening
+  Silent  SMTP_HOST empty, nothing listening
           The app starts as if nothing happened
           server.mjs:6
 
@@ -29,6 +29,8 @@ Score 16: 2 of 18 setup mistakes explain themselves, 2 partly
 
   Clear   API_KEY missing, empty
           | Missing environment variable: API_KEY
+
+Starts without: DB_HOST, SMTP_HOST. They do not count when missing. Check that each one has a good default
 ```
 
 This is a part of the output for the app in [`sample-app`](sample-app/server.mjs), which has one mistake of each kind. In a copy of this repo, `npm run sample` shows all of it. The app can be written in any language. `honest-errors` only starts it and reads what it prints.
@@ -78,23 +80,25 @@ The exit code is 0 when the score is high enough, 1 when it is not, and 2 when t
    | Missing | Every setting |
    | Empty | Every setting |
    | Wrong type | Numbers and addresses |
-   | Nothing listening | Hosts, ports and addresses, but not the port of the app itself |
+   | Nothing listening | Hosts, ports and addresses, but not those of the app itself, such as `CORS_ORIGIN` |
 
 4. **Reads what the app says.**
 
    | Verdict | |
    |---|---|
    | **Clear** | It names the setting |
-   | **Partly** | It shows the broken value, uses another name such as `dbPort`, or says the same for another setting. Counts as half |
+   | **Partly** | It shows the broken value, uses another name such as `dbPort`, `--db-port` or "DB port", or says the same for another setting. Counts as half |
    | **Vague** | It fails or prints an error, and nothing points to the setting |
-   | **Silent** | It starts as if nothing happened |
+   | **Silent** | It starts and says nothing |
    | **Stuck** | It neither starts nor fails |
 
 5. **Starts the app normally once more.** If that fails, something else went wrong in between, and there is no result.
 
 What the app also prints when it is healthy does not count, so listing all settings at the start does not help the score. A name in a stack trace or in a path does not count either.
 
-After each start, the app and everything it started are stopped.
+**Good defaults do not lower the score.** When the app starts as usual without a setting, that setting is listed under "Starts without". Read that list: a missing mail server can be a good default, or a problem that shows up later.
+
+After each start, the app and everything it started are stopped. On Linux and macOS, the app first gets up to 10 seconds to clean up.
 
 ## Config
 
@@ -110,7 +114,7 @@ After each start, the app and everything it started are stopped.
 }
 ```
 
-**Silent is not always wrong.** A setting can be optional, or have a good default. List it under `optional`, with the reason. It is then not checked and does not count. With `"mistakes": ["missing", "empty"]`, only these are left out, so a wrong value is still tried.
+**Silent is not always wrong.** A setting can be optional, or may be empty. List it under `optional`, with the reason. It is then not checked and does not count. With `"mistakes": ["missing", "empty"]`, only these are left out, so a wrong value is still tried.
 
 ## In GitHub Actions
 
@@ -144,10 +148,12 @@ Real values are replaced by `***`, also parts of them such as the password in an
 
 - **Naming the setting does not make a message good.** The score measures this one thing.
 - Only the start is checked. An error that comes with the first request is "Silent".
-- An app that reads `.env` by itself fills in a missing setting again. If it then starts, "missing" is not judged. "Empty" still works, unless the app lets the file win over the environment.
+- An app that reads `.env` by itself, also from a folder above, fills in a missing setting again. If it then starts, "missing" is not judged. "Empty" still works, unless the app fills in empty settings too, or lets the file win over the environment. To check such an app, move the file away and use `--env-file`.
+- An app that starts and prints an error is started once more. The error only counts when it comes again.
 - Messages that only go to a log file are not seen.
 - Each mistake is one start. 20 settings are about 60 starts. `--only missing` is the fastest useful check.
 - On Linux and macOS, a program that leaves its group **and** clears its environment is not stopped.
+- On Windows, an app is always stopped by force. If it leaves a lock behind, it can refuse the next start. When the last normal start fails for that reason, there is no result.
 - Where Windows does not allow PowerShell scripts, a program that outlives the app may not be stopped. The report then says so.
 
 ## Other work

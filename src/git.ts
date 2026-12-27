@@ -20,10 +20,10 @@ async function git(dir: string, ...args: string[]): Promise<string | undefined> 
 
 const list = (output: string): string[] => [...new Set(output.split("\0").filter(Boolean))];
 
-/** Hand over the text of each file in a folder. Files that Git ignores are left out. */
-export async function readFolder(dir: string, wanted: (file: string) => boolean, use: (file: string, text: string) => void): Promise<void> {
+/** Hand over the text of each file in a folder. Files that Git ignores are left out. Without Git, folders that are `skipped` are. */
+export async function readFolder(dir: string, wanted: (file: string) => boolean, skipped: (folder: string) => boolean, use: (file: string, text: string) => void): Promise<void> {
   const known = await git(dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
-  const files = (known === undefined ? await walk(dir, wanted) : list(known)).filter(wanted);
+  const files = (known === undefined ? await walk(dir, skipped) : list(known)).filter(wanted);
   for (let i = 0; i < files.length; i += AT_ONCE) {
     const part = files.slice(i, i + AT_ONCE);
     const texts = await Promise.all(part.map((file) => read(path.join(dir, file))));
@@ -31,12 +31,16 @@ export async function readFolder(dir: string, wanted: (file: string) => boolean,
   }
 }
 
-async function walk(dir: string, wanted: (file: string) => boolean, below = ""): Promise<string[]> {
-  const entries = await readdir(path.join(dir, below), { withFileTypes: true });
+async function walk(dir: string, skipped: (folder: string) => boolean, below = ""): Promise<string[]> {
+  // A folder inside can belong to somebody else.
+  const entries = await readdir(path.join(dir, below), { withFileTypes: true }).catch((error: unknown) => {
+    if (below) return [];
+    throw error;
+  });
   const parts = entries.map((entry) => {
     const file = below + entry.name;
     if (entry.isFile()) return [file];
-    return entry.isDirectory() && !entry.name.startsWith(".") && wanted(`${file}/x`) ? walk(dir, wanted, `${file}/`) : [];
+    return entry.isDirectory() && !entry.name.startsWith(".") && !skipped(file) ? walk(dir, skipped, `${file}/`) : [];
   });
   return (await Promise.all(parts)).flat();
 }

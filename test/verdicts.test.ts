@@ -61,10 +61,11 @@ test("F4: the sample app has a case for each verdict", async () => {
   expect(verdicts(report)).toMatchObject({
     "DB_PORT missing": "vague",
     "QUEUE_URL missing": "stuck",
-    "SMTP_HOST missing": "silent",
+    "SMTP_HOST empty": "silent",
     "DB_PORT nothing listening": "partly",
     "API_KEY missing": "clear",
   });
+  expect(report.startsWithout).toEqual(["SMTP_HOST"]);
   expect(report.results.find(({ setting }) => setting === "DB_PORT")!.message).toBe("RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (NaN).");
 });
 

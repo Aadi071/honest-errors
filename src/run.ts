@@ -7,10 +7,10 @@ import { commitOf, readCommit, readFolder } from "./git.js";
 import { Judge, type Run } from "./judge.js";
 import { Launcher } from "./launch.js";
 import { MISTAKES } from "./mistakes.js";
-import { isWanted, Names, type Place } from "./settings.js";
+import { isSkipped, isWanted, Names, type Place } from "./settings.js";
 import { start, type Ready, type Start } from "./start.js";
-import { SetupError, VERDICTS, type Env, type Mistake, type Report, type Result, type Setting } from "./types.js";
-import { masker } from "./values.js";
+import { SetupError, VERDICTS, type About, type Env, type Mistake, type Report, type Result, type Setting } from "./types.js";
+import { masker, prefixOf } from "./values.js";
 
 export interface Options {
   /** The folder of the app. */
@@ -58,10 +58,12 @@ export async function check(options: Options): Promise<Report> {
   const envFile = options.envFile ?? config.envFile;
   const healthy = environment(dir, envFile);
   const own = ownFiles(dir, command, healthy.env.NODE_ENV);
+  const known = { ...own.above, ...own.values };
   const names = await findNames(dir, Object.keys({ ...own.values, ...healthy.file }));
   // Every value stays hidden, also those of settings that are not checked this time.
-  const hidden = [...names.keys()].flatMap((name) => [healthy.env[name], own.values[name]].flatMap((value): [string, string][] => (value ? [[name, value]] : [])));
+  const hidden = [...names.keys()].flatMap((name) => [healthy.env[name], known[name]].flatMap((value): [string, string][] => (value ? [[name, value]] : [])));
   const mask = masker(hidden, Object.entries(healthy.env));
+  const about: About = { ...(ready.url && { url: ready.url }), prefix: prefixOf([...names.keys()].filter((name) => healthy.env[name] ?? known[name])) };
   const notes: string[] = [];
   let base: string | undefined;
   if (options.base !== undefined) {
@@ -73,7 +75,7 @@ export async function check(options: Options): Promise<Report> {
   const [settings, unset]: [Setting[], string[]] = [[], []];
   for (const [name, place] of names) {
     if (options.settings && !options.settings.includes(name)) continue;
-    const value = healthy.env[name] ?? own.values[name];
+    const value = healthy.env[name] ?? known[name];
     if (value) settings.push({ name, value, ...place });
     else unset.push(name);
   }
@@ -92,16 +94,16 @@ export async function check(options: Options): Promise<Report> {
   const isOptional = (setting: Setting, mistake: Mistake): boolean => optional.some((one) => one.name === setting.name && (one.mistakes?.includes(mistake.name) ?? true));
   // The app can fill in a missing one from its own file. It does not do that for an empty one, so that is tried too.
   const isWantedMistake = ({ name }: Setting, mistake: Mistake): boolean =>
-    !options.only || options.only.includes(mistake.name) || (mistake.name === "empty" && options.only.includes("missing") && own.values[name] !== undefined);
+    !options.only || options.only.includes(mistake.name) || (mistake.name === "empty" && options.only.includes("missing") && known[name] !== undefined);
   const all = settings.flatMap((setting) =>
     mistakes
-      .filter((mistake) => isWantedMistake(setting, mistake) && !isOptional(setting, mistake) && mistake.appliesTo(setting))
+      .filter((mistake) => isWantedMistake(setting, mistake) && !isOptional(setting, mistake) && mistake.appliesTo(setting, about))
       .map((mistake) => ({ setting, mistake })),
   );
   const unsure: Report["unsure"] = [];
-  const fromOwn = `The app can read it from ${own.files.join(" or ")} by itself, so `;
+  const fromOwn = (name: string): string => `The app can read it from ${own.files.filter(({ values }) => values[name] !== undefined).map(({ file }) => file).join(" or ")} by itself, so `;
   const isPossible = ({ name }: Setting, mistake: Mistake): boolean => mistake.name !== "missing" || healthy.env[name] !== undefined;
-  for (const { setting, mistake } of all) if (!isPossible(setting, mistake)) unsure.push({ setting: setting.name, mistake: mistake.name, reason: `${fromOwn}it cannot be missing` });
+  for (const { setting, mistake } of all) if (!isPossible(setting, mistake)) unsure.push({ setting: setting.name, mistake: mistake.name, reason: `${fromOwn(setting.name)}it cannot be missing` });
   const plan = all.filter(({ setting, mistake }) => isPossible(setting, mistake));
 
   const finish = (part: Partial<Report>): Report => ({
@@ -111,6 +113,7 @@ export async function check(options: Options): Promise<Report> {
     results: [],
     unsure,
     optional: optional.map(({ name, mistakes, reason }) => ({ setting: name, mistakes: mistakes ?? [], reason })),
+    startsWithout: [],
     unset: unset.sort(),
     starts: 0,
     ...(base && { base }),
@@ -132,54 +135,84 @@ export async function check(options: Options): Promise<Report> {
 
     const runs: Run[] = [];
     let [next, done] = [0, 0];
+    const attempt = async ({ setting, mistake }: (typeof plan)[number], slot: number): Promise<Run> => {
+      progress(`${setting.name} ${mistake.name}`, done, plan.length);
+      const env = broken(healthy.env, setting, mistake, folder);
+      return { setting, mistake, broken: env[setting.name], start: await start(launcher, env, ready, limit, slot) };
+    };
     const work = async (slot: number): Promise<void> => {
       while (next < plan.length) {
         const i = next++;
-        const { setting, mistake } = plan[i]!;
-        progress(`${setting.name} ${mistake.name}`, done, plan.length);
-        const env = broken(healthy.env, setting, mistake, folder);
-        runs[i] = { setting, mistake, broken: env[setting.name], start: await start(launcher, env, ready, limit, slot) };
+        runs[i] = await attempt(plan[i]!, slot);
         done++;
       }
     };
     await Promise.all(Array.from({ length: Math.min(jobs, plan.length) }, (_, slot) => work(slot)));
+
+    // An app that starts can print an error by chance, such as a lost connection. It only counts when it comes again.
+    const early = new Judge([first.output], runs, about.prefix).all();
+    let again = 0;
+    for (const [i, run] of runs.entries()) {
+      if (run.start.outcome !== "started" || early[i]!.verdict !== "vague") continue;
+      again++;
+      const second = await attempt(run, 0);
+      if (second.start.outcome === "started" && new Judge([first.output], [second], about.prefix).all()[0]!.verdict === "silent") runs[i] = second;
+    }
 
     // If it no longer starts, something else went wrong in between, and the results mean nothing.
     progress("Starting the app with its normal settings again", done, plan.length);
     const last = await start(launcher, healthy.env, ready, Math.max(limit, seconds ?? FIRST_LIMIT));
     if (last.outcome !== "started") throw new SetupError(mask(`The app started normally before the check, but not after it. So the results cannot be trusted.\n${notHealthy(last, ready)}`));
 
+    const judged = new Judge([first.output, last.output], runs, about.prefix).all();
+    const hadNoEffect = runs.map(({ start: { status } }, i) => judged[i]!.verdict === "silent" && !isOtherAnswer(status, first, last));
+    // Some apps also fill in an empty one from their file. When any empty one from there has an effect, this app does not.
+    const empties = runs.flatMap(({ setting, mistake }, i) => (mistake.name === "empty" && known[setting.name] !== undefined ? [hadNoEffect[i]] : []));
+    const fillsEmpty = empties.every(Boolean);
     const certain = runs.filter(({ setting, mistake, start: { outcome } }) => {
       const reason =
         outcome === "taken"
           ? "Another program used the port"
           : outcome === "stuck" && ready.url && new URL(ready.url).port === setting.value
             ? `It is the port of ${ready.url}, so the app may have started on another one`
-            : outcome === "started" && mistake.name === "missing" && own.values[setting.name] !== undefined
-              ? `${fromOwn}perhaps it was not missing`
+            : outcome === "started" && known[setting.name] !== undefined && (mistake.name === "missing" || (mistake.name === "empty" && fillsEmpty))
+              ? `${fromOwn(setting.name)}perhaps it was not ${mistake.name}`
               : undefined;
       if (reason) unsure.push({ setting: setting.name, mistake: mistake.name, reason });
       return !reason;
     });
-    const judgements = new Judge([first.output, last.output], certain).all();
-    const results = certain.map(({ setting: { name, file, line }, mistake, start: { outcome } }, i): Result => {
-      const { verdict, message, reason } = judgements[i]!;
-      return { setting: name, mistake: mistake.name, verdict, started: outcome === "started", message: message && mask(message), reason: mask(reason), ...(file && { file, line: line! }) };
+    const judgements = new Judge([first.output, last.output], certain, about.prefix).all();
+    const startsWithout: string[] = [];
+    const results = certain.flatMap(({ setting: { name, file, line }, mistake, start: { outcome, status } }, i): Result[] => {
+      const { verdict, message, reason: why } = judgements[i]!;
+      const isOther = verdict === "silent" && isOtherAnswer(status, first, last);
+      if (verdict === "silent" && mistake.name === "missing" && !isOther) {
+        startsWithout.push(name);
+        return [];
+      }
+      const reason = isOther ? `The app starts and says nothing, but ${ready.url} answers with status ${status} instead of ${last.status}` : why;
+      return [{ setting: name, mistake: mistake.name, verdict, started: outcome === "started", message: message && mask(message), reason: mask(reason), ...(file && { file, line: line! }) }];
     });
     results.sort((a, b) => VERDICTS.indexOf(a.verdict) - VERDICTS.indexOf(b.verdict));
-    const report = finish({ results, starts: runs.length + 2 });
+    const report = finish({ results, startsWithout: startsWithout.sort(), starts: runs.length + again + 2 });
     for (const { verdict } of results) report.counts[verdict]++;
     // Rounded down, so that 100 means all of them.
     if (results.length) report.score = Math.floor(((report.counts.clear + report.counts.partly / 2) / results.length) * 100);
     if (!(await launcher.isCertain())) notes.push("PowerShell scripts are not allowed here. So a program that the app started, and that outlives it, may still be running");
-    const inOwn = results.filter(({ setting }) => own.values[setting] !== undefined);
-    if (inOwn.length > 1 && inOwn.every(({ verdict }) => verdict === "silent")) notes.push(`Every setting in ${own.files.join(" and ")} was silent. Perhaps the app lets that file win over the environment. Then nothing was broken, and these results are wrong`);
+    const inOwn = results.filter(({ setting }) => known[setting] !== undefined);
+    if (inOwn.length > 1 && inOwn.every(({ verdict }) => verdict === "silent")) notes.push(`Every setting in ${own.files.map(({ file }) => file).join(" and ")} was silent. Perhaps the app lets that file win over the environment. Then nothing was broken, and these results are wrong`);
     return report;
   } finally {
     await launcher.close();
     if (folder) rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
+
+/** Whether the address gives another kind of answer than in both normal starts, such as 404 instead of 200. */
+const isOtherAnswer = (status: number | undefined, first: Start, last: Start): boolean => {
+  const [now, before, after] = [status, first.status, last.status].map((one) => Math.floor((one ?? 0) / 100));
+  return before === after && now !== before;
+};
 
 const readIfThere = (file: string): string | undefined => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
 const values = (text: string): Env => parseEnv(text.replace(/^\uFEFF/, "")) as Env;
@@ -194,17 +227,37 @@ function environment(dir: string, envFile: string | undefined): { env: Env; file
   return { env: { ...env, ...file }, file };
 }
 
-/** Files that many apps read by themselves. Their values are used when the environment has none. */
-function ownFiles(dir: string, command: string, mode = "development"): { files: string[]; values: Env } {
+/** The folders above, up to the one with the Git repo. Without Git, only the next one. */
+function foldersAbove(dir: string): string[] {
+  const all: string[] = [];
+  for (let at = dir; !existsSync(path.join(at, ".git")); ) {
+    const next = path.dirname(at);
+    if (next === at) return all.slice(0, 1);
+    all.push((at = next));
+  }
+  return all;
+}
+
+/** Files that many apps read by themselves. Their values are used when the environment has none. Those in the folders `above` can have settings of other apps too. */
+function ownFiles(dir: string, command: string, mode = "development"): { files: { file: string; values: Env }[]; values: Env; above: Env } {
   if (mode === "production" && existsSync(path.join(dir, ".env.production"))) throw new SetupError("NODE_ENV is production, so the app can read .env.production by itself. Use test settings");
   const given = [...command.matchAll(/--env-file(?:-if-exists)?[= ]([^\s"']+)/g)].map((match) => match[1]!);
-  const files = [...new Set([".env", `.env.${mode}`, ".env.local", `.env.${mode}.local`, ...given])].filter((file) => existsSync(path.join(dir, file)));
-  return { files, values: Object.assign({}, ...files.map((file) => values(readFileSync(path.join(dir, file), "utf8")))) as Env };
+  const usual = [".env", `.env.${mode}`, ".env.local", `.env.${mode}.local`];
+  const readAll = (folder: string, names: string[]): { file: string; values: Env }[] =>
+    [...new Set(names)].flatMap((name) => {
+      const text = readIfThere(path.join(folder, name));
+      return text === undefined ? [] : [{ file: path.relative(dir, path.join(folder, name)).replaceAll("\\", "/"), values: values(text) }];
+    });
+  const here = readAll(dir, [...usual, ...given]);
+  // The nearest one comes last, and wins.
+  const above = foldersAbove(dir).reverse().flatMap((folder) => readAll(folder, usual));
+  const join = (files: { values: Env }[]): Env => Object.assign({}, ...files.map((one) => one.values)) as Env;
+  return { files: [...here, ...above], values: join(here), above: join(above) };
 }
 
 async function findNames(dir: string, inFiles: string[]): Promise<Map<string, Place | undefined>> {
   const names = new Names();
-  await readFolder(dir, isWanted, names.read);
+  await readFolder(dir, isWanted, isSkipped, names.read);
   const all = names.all();
   // Somebody wrote it in a file with settings, so it is one, even if the code reads it in a way that is not known here.
   return new Map([...names.others(inFiles).map((name) => [name, undefined] as const), ...all]);

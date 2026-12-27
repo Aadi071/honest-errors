@@ -60,6 +60,8 @@ const SKIPPED = [
 ];
 
 const skipped = picomatch(SKIPPED, { dot: true });
+/** Whether nothing in a folder is wanted. */
+export const isSkipped = (folder: string): boolean => skipped(`${folder}/x`);
 const isExample = (file: string): boolean => EXAMPLES.test(file);
 export const isWanted = (file: string): boolean => !skipped(file) && (isExample(file) || path.posix.basename(file).startsWith("application") || LANGUAGES.some(([matches]) => matches.test(file)));
 

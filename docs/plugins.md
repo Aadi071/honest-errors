@@ -5,7 +5,7 @@ A plugin adds one more way to break a setting. It is a module whose default expo
 ```ts
 interface Mistake {
   name: string;
-  appliesTo(setting: Setting): boolean;
+  appliesTo(setting: Setting, about: About): boolean;
   break(env: Record<string, string>, setting: Setting, folder: string): Record<string, string>;
   clues(setting: Setting, broken: string | undefined): string[];
 }
@@ -15,6 +15,11 @@ interface Setting {
   value: string; // in a normal start
   file?: string; // where the code uses it
   line?: number;
+}
+
+interface About {
+  url?: string; // the address that answers when the app has started
+  prefix?: string; // what most names begin with, such as SHOP in SHOP_PORT
 }
 ```
 

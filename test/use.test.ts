@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { type Mistake } from "../dist/index.js";
 // @ts-expect-error A plugin can be plain JavaScript, without types.
 import plugin from "../examples/broken-json-plugin.mjs";
-import { cli, env, folder, needs, run, verdicts } from "./fixture.js";
+import { cli, env, folder, freePort, needs, run, verdicts } from "./fixture.js";
 
 test("F6: real values never appear, in any format", async () => {
   const secrets = { DATABASE_URL: "postgres://admin:hunter22@db.internal.example/shop", API_TOKEN: "tok_1234567890", SHORT_PASSWORD: "abc" };
@@ -27,7 +27,7 @@ test("F6: values of settings that are not checked stay hidden too", async () => 
 
 test("F8: optional settings do not change the score", async () => {
   const [code, values] = [needs("A_KEY"), { A_KEY: "x", SENTRY_DSN: "https://key@sentry.example.com/1" }];
-  expect((await run(code, values)).score).toBe(33);
+  expect((await run(code, values)).score).toBe(40);
   const config = JSON.stringify({ optional: [{ name: "SENTRY_DSN", reason: "Only used in production" }] });
   const report = await run(code, values, {}, { "honest-errors.config.json": config });
   expect(report.score).toBe(100);
@@ -36,8 +36,36 @@ test("F8: optional settings do not change the score", async () => {
   expect(verdicts(await run(code, values, {}, { "honest-errors.config.json": some }))).toEqual({ "A_KEY missing": "clear", "A_KEY empty": "clear", "SENTRY_DSN wrong type": "silent", "SENTRY_DSN nothing listening": "silent" });
 });
 
+test("a missing setting with a default does not count, and is listed", async () => {
+  const code = `${needs("A_KEY")}const size = Number(process.env.POOL_SIZE ?? 10);\nif (Number.isNaN(size)) { console.error("POOL_SIZE must be a number"); process.exit(1); }`;
+  const report = await run(code, { A_KEY: "x", POOL_SIZE: "5" });
+  expect(verdicts(report)).toEqual({ "A_KEY missing": "clear", "A_KEY empty": "clear", "POOL_SIZE empty": "silent", "POOL_SIZE wrong type": "clear" });
+  expect(report.startsWithout).toEqual(["POOL_SIZE"]);
+  expect(report.score).toBe(75);
+  const dir = folder({ "app.mjs": code, ".env.test": env({ A_KEY: "x", POOL_SIZE: "5" }) });
+  const { code: exit, stdout } = await cli(["-e", ".env.test", "-o", "missing", "-s", "POOL_SIZE", "--", "node app.mjs"], dir);
+  expect(stdout).toContain("No message to judge: the app starts as usual without these settings");
+  expect(stdout).toContain("Starts without: POOL_SIZE. It does not count when missing. Check that it has a good default");
+  expect(exit).toBe(0);
+});
+
+test("an app that starts but gives another answer did not start as if nothing happened", async () => {
+  const port = await freePort();
+  const code = `import http from "node:http";\nhttp.createServer((request, response) => { response.statusCode = request.url === (process.env.PATH_PREFIX ?? "") + "/health" ? 200 : 404; response.end(); }).listen(${port}, "127.0.0.1");`;
+  const { results, startsWithout } = await run(code, { PATH_PREFIX: "/notes" }, { ready: { url: `http://127.0.0.1:${port}/notes/health` }, seconds: 10, only: ["missing"] });
+  expect(startsWithout).toEqual([]);
+  expect(results).toMatchObject([{ verdict: "silent", started: true, reason: `The app starts and says nothing, but http://127.0.0.1:${port}***/health answers with status 404 instead of 200` }]);
+});
+
+test("an error that a started app prints only once is not a finding", async () => {
+  const code = (when: string): string => `import { existsSync, writeFileSync } from "node:fs";\nif (!process.env.A_KEY && ${when}) { writeFileSync("seen", ""); console.error("Error: connection lost"); }`;
+  const [once, always] = [await run(code('!existsSync("seen")'), { A_KEY: "x" }), await run(code("true"), { A_KEY: "x" })];
+  expect([verdicts(once), once.startsWithout, once.starts]).toEqual([{ "A_KEY empty": "silent" }, ["A_KEY"], 5]);
+  expect([verdicts(always), always.starts]).toEqual([{ "A_KEY missing": "vague", "A_KEY empty": "vague" }, 6]);
+});
+
 test("F9: the exit code follows the lowest score", async () => {
-  const dir = folder({ "app.mjs": needs("A_KEY", "B_KEY", "C_KEY", "D_KEY"), ".env.test": env({ A_KEY: "a", B_KEY: "b", C_KEY: "c", D_KEY: "d", E_KEY: "e" }) });
+  const dir = folder({ "app.mjs": `${needs("A_KEY", "B_KEY", "C_KEY", "D_KEY")}if (!process.env.E_KEY) process.exit(1);`, ".env.test": env({ A_KEY: "a", B_KEY: "b", C_KEY: "c", D_KEY: "d", E_KEY: "e" }) });
   const codes = await Promise.all([["--min", "80"], ["--min", "81"], []].map(async (more) => (await cli(["-e", ".env.test", "-o", "missing", ...more, "--", "node app.mjs"], dir)).code));
   expect(codes).toEqual([0, 1, 1]);
 });

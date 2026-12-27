@@ -1,6 +1,6 @@
 import type { Start } from "./start.js";
 import type { Mistake, Setting, Verdict } from "./types.js";
-import { parts, whole } from "./values.js";
+import { parts, shortName, whole } from "./values.js";
 
 export interface Run {
   setting: Setting;
@@ -79,15 +79,20 @@ const PATHS = /(?<![\w/.])(?:file:\/\/|https?:\/\/|[A-Za-z]:[\\/]|~\/|\.{0,2}\/)
 
 export type Named = "exact" | "other" | undefined;
 
-/** Whether a line names a setting: as it is, or in another spelling such as `dbPort` or `db.port`. */
-export function names(line: string, name: string): { how: Named; text: string } {
+/** Whether a line names a setting: as it is, or in another spelling such as `dbPort` or `db.port`. The name of the app, `prefix`, can be left out. */
+export function names(line: string, name: string, prefix?: string): { how: Named; text: string } {
   const text = line.replace(PATHS, " ");
   const words = name.split("_").filter(Boolean);
   // PORT in small letters is a normal word. DB_PORT is not.
   const exact = whole(name, words.length > 1 ? "i" : "").exec(text);
   if (exact) return { how: "exact", text: exact[0] };
-  const other = words.length > 1 ? new RegExp(`(?<![A-Za-z0-9])${words.join("[ .-]?")}(?![A-Za-z0-9])`, "i").exec(text) : null;
-  return other ? { how: "other", text: other[0] } : { how: undefined, text: "" };
+  for (const some of [words, shortName(name, prefix).split("_").filter(Boolean)]) {
+    // One word alone says too little, except as an option: `--secret`.
+    const spelling = some.length > 1 ? `(?<![A-Za-z0-9])${some.join("[ .-]?")}(?![A-Za-z0-9])` : `(?<![\\w-])--${some[0]}(?![\\w-])`;
+    const other = new RegExp(spelling, "i").exec(text);
+    if (other) return { how: "other", text: other[0] };
+  }
+  return { how: undefined, text: "" };
 }
 
 const FILLERS = new Set(["undefined", "null", "none", "nil", "nan", "true", "false"]);
@@ -100,7 +105,8 @@ function wordsOf(line: string, values: string[]): string[] {
 }
 
 const STRONG = /^message: |^\W*(uncaught\s+)?(error|fatal|panic|critical|[\w.$:]*(error|exception|panic))\b/i;
-const WEAK = /error|exception|fail|invalid|missing|required|must |cannot|can't|could not|couldn't|unable|refused|denied|panic|fatal|not (found|set|defined|valid|configured)|unknown|unexpected|timed? ?out/i;
+/** `Timeout: 30s` is a setting, and not an error. */
+const WEAK = /error|exception|fail|invalid|missing|required|must |cannot|can't|could not|couldn't|unable|refused|denied|panic|fatal|not (found|set|defined|valid|configured)|unknown|unexpected|timed? ?out(?!\w*["']?\s*[:=]\s*["']?\d)/i;
 /** Said by the program that starts the app. */
 const RUNNER = /^(npm|pnpm|yarn|bun)( error| ERR!|\b.*exit code)|^\s*ELIFECYCLE|^error Command failed|^info Visit |^> /i;
 
@@ -111,8 +117,8 @@ export class Judge {
   private readonly healthyLines: string[];
   private readonly runs: { run: Run; said: Said; fresh: string[] }[];
 
-  /** `healthy` is the output of the normal starts. */
-  constructor(healthy: string[], runs: Run[]) {
+  /** `healthy` is the output of the normal starts, and `prefix` is what most names begin with. */
+  constructor(healthy: string[], runs: Run[], private readonly prefix?: string) {
     this.healthyLines = healthy.flatMap((output) => read(output).lines);
     this.runs = runs.map((run) => {
       const said = read(run.start.output);
@@ -123,15 +129,15 @@ export class Judge {
   /** Lines that the app does not print when it starts normally, apart from values. */
   private fresh(lines: string[], { setting, broken }: Run): string[] {
     const values = [...parts(setting.value), ...(broken ? parts(broken) : [])];
-    const healthy = this.healthyLines.map((line) => ({ words: wordsOf(line, values), named: names(line, setting.name).how }));
+    const healthy = this.healthyLines.map((line) => ({ words: wordsOf(line, values), named: names(line, setting.name, this.prefix).how }));
     const known = new Set(healthy.map(({ words }) => words.join(" ")));
     const withName = healthy.filter(({ named }) => named).map(({ words }) => new Set(words));
     return lines.filter((line) => {
       if (RUNNER.test(line)) return false;
       const words = wordsOf(line, values);
       if (known.has(words.join(" "))) return false;
-      // An app that prints all its settings names this one too, with the broken value or without a part of the list.
-      return !(names(line, setting.name).how && withName.some((echo) => words.every((word) => echo.has(word))));
+      // An app that prints all its settings names this one too, with the broken value or without a part of the list. A line with little more than the name is something else.
+      return !(names(line, setting.name, this.prefix).how && withName.some((echo) => words.length * 2 >= echo.size && words.every((word) => echo.has(word))));
     });
   }
 
@@ -149,7 +155,7 @@ export class Judge {
     return this.runs.map(({ run, said, fresh }) => {
       const { setting, mistake, broken, start } = run;
       const { name } = setting;
-      const found = fresh.map((line) => ({ line, ...names(line, name) }));
+      const found = fresh.map((line) => ({ line, ...names(line, name, this.prefix) }));
       const others = (line: string): string | undefined => [...seen.get(lineKey(line))!].find((other) => other !== name);
       const after = start.outcome === "started" ? "The app starts, but says so" : start.outcome === "stuck" ? "The app keeps trying, but says so" : "";
 

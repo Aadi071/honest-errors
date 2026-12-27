@@ -142,7 +142,7 @@ async function main(): Promise<number> {
     const good = passed(report);
     console.log(format === "json" ? JSON.stringify(report, null, 2) : text(report));
     if (format === "github") await publish(markdown(report), !good, pullRequest);
-    if (report.score === null && report.unsure.length) return 2;
+    if (report.score === null && report.unsure.length && !report.startsWithout.length) return 2;
     return good ? 0 : 1;
   } catch (error) {
     // An older comment would now be wrong, so it must say that this check failed.

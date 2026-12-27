@@ -59,8 +59,15 @@ test("a server that ignores the request to stop is stopped, also through npm", a
   const code = withChild('{ stdio: "ignore" }', 'process.on("SIGTERM", () => {});\nsetInterval(() => {}, 1000);\nconsole.log("listening");');
   const dir = folder({ "app.mjs": code, "package.json": '{ "scripts": { "start": "node app.mjs" } }', ".env.test": env(settings(1)), ...FOLDERS });
   const report = await check({ dir, command: "npm start", envFile: ".env.test", ready: { line: "listening" } });
-  expect(verdicts(report)).toEqual({ "KEY_0 missing": "silent", "KEY_0 empty": "silent" });
+  expect(verdicts(report)).toEqual({ "KEY_0 empty": "silent" });
+  expect(report.startsWithout).toEqual(["KEY_0"]);
   expect(await left(dir)).toEqual([]);
+});
+
+// Windows has no way to ask an app to stop.
+test.skipIf(process.platform === "win32")("an app gets time to clean up before it is stopped by force", async () => {
+  const code = 'import { existsSync, rmSync, writeFileSync } from "node:fs";\nif (existsSync("lock")) throw new Error("already running");\nwriteFileSync("lock", "");\nprocess.on("SIGTERM", () => setTimeout(() => { rmSync("lock"); process.exit(); }, 3000));\nsetInterval(() => {}, 1000);\nconsole.log("listening");';
+  expect(verdicts(await run(code, { A_KEY: "x" }, { ready: { line: "listening" } }))).toEqual({ "A_KEY empty": "silent" });
 });
 
 test("Ctrl+C stops the app too", async () => {

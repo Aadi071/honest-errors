@@ -19,6 +19,27 @@ test("a .env file that wins over the environment is noticed", async () => {
   expect(report.notes.join()).toContain("these results are wrong");
 });
 
+test("a .env file in the folder above is noticed, up to the Git repo", async () => {
+  const reads = (more: string): string => `import { readFileSync } from "node:fs";\nimport { parseEnv } from "node:util";\nconst file = parseEnv(readFileSync("../.env", "utf8"));\nconst key = process.env.A_KEY ${more} file.A_KEY;\nif (!key) { console.error("A_KEY is required"); process.exit(1); }`;
+  const checkIn = async (more: string) => {
+    const dir = folder({ ".env": "A_KEY=from-above\nOF_ANOTHER_APP=1\n", "backend/app.mjs": reads(more), "backend/.env.test": "A_KEY=x\n" });
+    git(dir, "init", "--quiet", "-b", "main");
+    return check({ dir: path.join(dir, "backend"), command: "node app.mjs", envFile: ".env.test" });
+  };
+  const reason = (end: string): string => `The app can read it from ../.env by itself, so perhaps it was not ${end}`;
+  const [fills, keeps] = [await checkIn("||"), await checkIn("??")];
+  expect([fills.results, fills.startsWithout]).toEqual([[], []]);
+  expect(fills.unsure).toEqual([{ setting: "A_KEY", mistake: "missing", reason: reason("missing") }, { setting: "A_KEY", mistake: "empty", reason: reason("empty") }]);
+  expect(verdicts(keeps)).toEqual({ "A_KEY empty": "clear" });
+  expect(keeps.unsure).toEqual([{ setting: "A_KEY", mistake: "missing", reason: reason("missing") }]);
+});
+
+test("without Git, folders inside are read too", async () => {
+  const dir = folder({ "app.mjs": 'import "./src/config/env.mjs";', "src/config/env.mjs": needs("DEEP_KEY"), "node_modules/x/index.js": "process.env.NOT_MINE", ".env.test": env({ DEEP_KEY: "x", NOT_MINE: "y" }) });
+  const inCode = (await check({ dir, command: "node app.mjs", envFile: ".env.test" })).results.filter(({ file }) => file).map(({ setting, file }) => `${setting} ${file}`);
+  expect([...new Set(inCode)]).toEqual(["DEEP_KEY src/config/env.mjs"]);
+});
+
 test("when nothing could be judged, the exit code says that the check did not finish", async () => {
   const dir = folder({ "app.mjs": 'process.loadEnvFile(".env");', ".env": "A_KEY=1\n", "honest-errors.config.json": '{ "optional": [{ "name": "A_KEY", "reason": "x", "mistakes": ["empty", "wrong type"] }] }' });
   const { code, stdout } = await cli(["--", "node app.mjs"], dir);
@@ -34,7 +55,8 @@ test("--base only checks new settings", async () => {
   write(dir, { "app.mjs": needs("OLD_KEY") + "process.env.NEW_KEY;\n" });
   const report = await check(options);
   expect(report.base).toBe(first);
-  expect(verdicts(report)).toEqual({ "NEW_KEY missing": "silent", "NEW_KEY empty": "silent" });
+  expect(verdicts(report)).toEqual({ "NEW_KEY empty": "silent" });
+  expect(report.startsWithout).toEqual(["NEW_KEY"]);
   commit(dir, "second");
   const same = await cli(["-e", ".env.test", "-b", "main", "--", "node app.mjs"], dir);
   expect([same.code, same.stdout.trim()]).toEqual([0, "No new settings to check"]);

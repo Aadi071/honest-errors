@@ -12,7 +12,9 @@ const WINDOWS = process.platform === "win32";
 /** In the settings of every app that this tool starts. It finds programs that left the group of their parent. */
 const MARKER = "HONEST_ERRORS";
 /** Time to close files and connections before the app is stopped by force. Windows has no such signal. */
-const GRACE_MS = 2000;
+const GRACE_MS = 10_000;
+/** The same, for an app that did not stop in that time, and after Ctrl+C. */
+const SHORT_GRACE_MS = 2000;
 /** An app that repeats an error without a pause must not fill the memory. The start and the end of each stream are kept. */
 const MOST_OUTPUT = 200_000;
 
@@ -40,6 +42,9 @@ export class Launcher {
   private readonly jobs = WINDOWS ? (shared ??= Jobs.open()) : undefined;
 
   private isClosing = false;
+  private grace = GRACE_MS;
+  /** The longest time that the app needed to stop by itself. */
+  private slowest = 0;
 
   constructor(private readonly command: string, private readonly dir: string) {
     active.add(this);
@@ -114,7 +119,14 @@ export class Launcher {
       const error = await new Promise<Error>((resolve) => child.once("error", resolve));
       throw new SetupError(`Could not start a shell for the app: ${error.message}`);
     }
-    return [child, () => (WINDOWS ? stopWithTaskkill(pid) : stopGroup(pid, marker))];
+    return [child, () => (WINDOWS ? stopWithTaskkill(pid) : this.stopGroup(pid, marker))];
+  }
+
+  private async stopGroup(pid: number, marker: string): Promise<void> {
+    const began = Date.now();
+    if (await stopGroup(pid, marker, this.isClosing ? SHORT_GRACE_MS : this.grace)) this.slowest = Math.max(this.slowest, Date.now() - began);
+    // Some apps never stop by themselves. Waiting that long after every start would take minutes.
+    else this.grace = Math.min(this.grace, Math.max(SHORT_GRACE_MS, this.slowest * 3));
   }
 
   /** Without Windows jobs, a program that outlives the app is not found. */
@@ -146,12 +158,16 @@ function signal(pid: number, name: NodeJS.Signals | 0): boolean {
   }
 }
 
-async function stopGroup(pid: number, marker: string): Promise<void> {
+/** Whether everything stopped by itself. An app that is stopped by force can leave a lock behind, and then refuse to start again. */
+async function stopGroup(pid: number, marker: string, grace: number): Promise<boolean> {
   // A negative number means the whole group.
   const targets = [-pid, ...(await marked(marker))];
   for (const target of targets) signal(target, "SIGTERM");
-  for (const end = Date.now() + GRACE_MS; Date.now() < end && targets.some((target) => signal(target, 0)); ) await sleep(20);
+  const isRunning = (): boolean => targets.some((target) => signal(target, 0));
+  for (const end = Date.now() + grace; Date.now() < end && isRunning(); ) await sleep(20);
+  const isSoft = !isRunning();
   for (const target of [-pid, ...(await marked(marker))]) signal(target, "SIGKILL");
+  return isSoft;
 }
 
 /** Programs with this marker in their settings, also those that left the group. */

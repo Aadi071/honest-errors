@@ -12,10 +12,18 @@ export interface Setting {
   line?: number;
 }
 
+/** What is known about the app itself. */
+export interface About {
+  /** The address that answers when it has started. */
+  url?: string;
+  /** What most of its names begin with, such as `SHOP` in `SHOP_PORT`. */
+  prefix?: string;
+}
+
 /** One way to break a setting. */
 export interface Mistake {
   name: string;
-  appliesTo(setting: Setting): boolean;
+  appliesTo(setting: Setting, about: About): boolean;
   /** The settings for this run, with only this one broken. `folder` is a temporary folder for files. */
   break(env: Env, setting: Setting, folder: string): Env;
   /** Words that show that a message is about this mistake, such as the broken value. */
@@ -50,6 +58,8 @@ export interface Report {
   unsure: { setting: string; mistake: string; reason: string }[];
   /** Settings that may be wrong, from the config file. They do not count. */
   optional: { setting: string; mistakes: string[]; reason: string }[];
+  /** Settings that the app starts without, and says nothing. Most of them have a default. They do not count when they are missing. */
+  startsWithout: string[];
   /** Settings without a value in a normal start, so there was nothing to break. */
   unset: string[];
   /** How often the app was started. */
