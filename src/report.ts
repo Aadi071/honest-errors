@@ -31,9 +31,9 @@ function groups(results: Result[]): Group[] {
 
 /** One line that says how good it is. */
 export function headline({ score, counts, results, startsWithout, base, min }: Report): string {
-  if (score === null) return startsWithout.length ? "No message to judge: the app starts as usual without these settings" : base ? "No new settings to check" : "Nothing could be judged";
-  const of = `${counts.clear} of ${count(results.length, `${base ? "new " : ""}setup mistake`)} ${counts.clear === 1 ? "explains itself" : "explain themselves"}`;
-  return `Score ${score}: ${of}${counts.partly ? `, ${counts.partly} partly` : ""}${min < 100 ? `. At least ${min} is needed` : ""}`;
+  if (score === null) return results.length || startsWithout.length ? "No message to judge: the app always starts and says nothing" : base ? "No new settings to check" : "Nothing could be judged";
+  const of = `${counts.clear} of ${count(results.length - counts.silent, `${base ? "new " : ""}setup mistake`)} ${counts.clear === 1 ? "explains itself" : "explain themselves"}`;
+  return `Score ${score}: ${of}${counts.partly ? `, ${counts.partly} partly` : ""}${counts.silent ? `. ${counts.silent} more ${counts.silent === 1 ? "is" : "are"} silent` : ""}${min < 100 ? `. At least ${min} is needed` : ""}`;
 }
 
 /** What was not checked, and why. */
@@ -43,7 +43,7 @@ function rest(report: Report): string[] {
     ...report.optional.map(({ setting, mistakes, reason }) => `Optional: ${setting}${mistakes.length ? ` ${mistakes.join(", ")}` : ""}. ${reason}`),
     ...(report.startsWithout.length ? [`Starts without: ${report.startsWithout.join(", ")}. ${report.startsWithout.length === 1 ? "It does" : "They do"} not count when missing. Check that ${report.startsWithout.length === 1 ? "it" : "each one"} has a good default`] : []),
     ...(report.unset.length ? [`Not checked, because ${report.unset.length === 1 ? "it has" : "they have"} no value in a normal start: ${report.unset.join(", ")}`] : []),
-    ...(report.counts.silent ? [`Silent is fine for a setting that is optional or may be empty. List it under "optional" in ${CONFIG_FILE}, with the reason`] : []),
+    ...(report.counts.silent ? [`Silent results do not count. Check that the app can really do without these settings. To leave one out, list it under "optional" in ${CONFIG_FILE}, with the reason`] : []),
     ...report.notes.map((note) => `Note: ${note}`),
   ].map(visible);
 }

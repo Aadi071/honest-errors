@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "required": ["score", "min", "counts", "results", "unsure", "optional", "startsWithout", "unset", "starts", "notes"],
   "properties": {
-    "score": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "null when nothing was judged. A result that is \"partly\" counts as half" },
+    "score": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "null when there was no message to judge. A result that is \"partly\" counts as half, and one that is \"silent\" does not count" },
     "min": { "type": "number", "minimum": 0, "maximum": 100, "description": "The lowest score that is accepted" },
     "counts": {
       "type": "object",

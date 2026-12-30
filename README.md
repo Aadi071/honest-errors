@@ -7,7 +7,7 @@ You start a project and see `Port should be >= 0 and < 65536. Received type numb
 ```
 $ npx honest-errors
 
-Score 18: 2 of 16 setup mistakes explain themselves, 2 partly
+Score 27: 2 of 11 setup mistakes explain themselves, 2 partly. 5 more are silent
 
   Vague   DB_PORT missing, wrong type
           | RangeError [ERR_SOCKET_BAD_PORT]: Port should be >= 0 and < 65536. Received type number (NaN).
@@ -89,14 +89,14 @@ The exit code is 0 when the score is high enough, 1 when it is not, and 2 when t
    | **Clear** | It names the setting |
    | **Partly** | It shows the broken value, uses another name such as `dbPort`, `--db-port` or "DB port", or says the same for another setting. Counts as half |
    | **Vague** | It fails or prints an error, and nothing points to the setting |
-   | **Silent** | It starts and says nothing |
+   | **Silent** | It starts and says nothing. Listed, but does not count |
    | **Stuck** | It neither starts nor fails |
 
 5. **Starts the app normally once more.** If that fails, something else went wrong in between, and there is no result.
 
 What the app also prints when it is healthy does not count, so listing all settings at the start does not help the score. A name in a stack trace or in a path does not count either.
 
-**Good defaults do not lower the score.** When the app starts as usual without a setting, that setting is listed under "Starts without". Read that list: a missing mail server can be a good default, or a problem that shows up later.
+**The score is about messages: when the app complains, does it name the setting?** So "Silent" does not count, and an app that never complains has no score. Read the silent results too. When the app starts as usual without a setting, that setting is listed under "Starts without". A missing mail server can be a good default, or a problem that shows up later.
 
 After each start, the app and everything it started are stopped. On Linux and macOS, the app first gets up to 10 seconds to clean up.
 
@@ -114,7 +114,7 @@ After each start, the app and everything it started are stopped. On Linux and ma
 }
 ```
 
-**Silent is not always wrong.** A setting can be optional, or may be empty. List it under `optional`, with the reason. It is then not checked and does not count. With `"mistakes": ["missing", "empty"]`, only these are left out, so a wrong value is still tried.
+**Some settings need no check.** List them under `optional`, with the reason. They are then not tried and do not count. With `"mistakes": ["missing", "empty"]`, only these are left out, so a wrong value is still tried.
 
 ## In GitHub Actions
 
@@ -147,7 +147,7 @@ Real values are replaced by `***`, also parts of them such as the password in an
 ## Limits
 
 - **Naming the setting does not make a message good.** The score measures this one thing.
-- Only the start is checked. An error that comes with the first request is "Silent".
+- Only the start is checked. An error that comes with the first request is "Silent". So a high score does not mean that the app checks all its settings.
 - An app that reads `.env` by itself, also from a folder above, fills in a missing setting again. If it then starts, "missing" is not judged. "Empty" still works, unless the app fills in empty settings too, or lets the file win over the environment. To check such an app, move the file away and use `--env-file`.
 - An app that starts and prints an error is started once more. The error only counts when it comes again.
 - Messages that only go to a log file are not seen.

@@ -169,6 +169,9 @@ export async function check(options: Options): Promise<Report> {
     // Some apps also fill in an empty one from their file. When any empty one from there has an effect, this app does not.
     const empties = runs.flatMap(({ setting, mistake }, i) => (mistake.name === "empty" && known[setting.name] !== undefined ? [hadNoEffect[i]] : []));
     const fillsEmpty = empties.every(Boolean);
+    // Some apps let their file win over the environment. Then nothing was broken.
+    const others = runs.flatMap(({ setting, mistake }, i) => (known[setting.name] !== undefined && mistake.name !== "missing" ? [hadNoEffect[i]] : []));
+    const fileWins = others.length > 1 && others.every(Boolean);
     const certain = runs.filter(({ setting, mistake, start: { outcome } }) => {
       const reason =
         outcome === "taken"
@@ -177,7 +180,9 @@ export async function check(options: Options): Promise<Report> {
             ? `It is the port of ${ready.url}, so the app may have started on another one`
             : outcome === "started" && known[setting.name] !== undefined && (mistake.name === "missing" || (mistake.name === "empty" && fillsEmpty))
               ? `${fromOwn(setting.name)}perhaps it was not ${mistake.name}`
-              : undefined;
+              : fileWins && known[setting.name] !== undefined
+                ? `${fromOwn(setting.name)}perhaps that file wins over the environment, and nothing was broken`
+                : undefined;
       if (reason) unsure.push({ setting: setting.name, mistake: mistake.name, reason });
       return !reason;
     });
@@ -196,11 +201,10 @@ export async function check(options: Options): Promise<Report> {
     results.sort((a, b) => VERDICTS.indexOf(a.verdict) - VERDICTS.indexOf(b.verdict));
     const report = finish({ results, startsWithout: startsWithout.sort(), starts: runs.length + again + 2 });
     for (const { verdict } of results) report.counts[verdict]++;
-    // Rounded down, so that 100 means all of them.
-    if (results.length) report.score = Math.floor(((report.counts.clear + report.counts.partly / 2) / results.length) * 100);
+    // An app that says nothing has no message to judge. Rounded down, so that 100 means all of them.
+    const spoken = results.length - report.counts.silent;
+    if (spoken) report.score = Math.floor(((report.counts.clear + report.counts.partly / 2) / spoken) * 100);
     if (!(await launcher.isCertain())) notes.push("PowerShell scripts are not allowed here. So a program that the app started, and that outlives it, may still be running");
-    const inOwn = results.filter(({ setting }) => known[setting] !== undefined);
-    if (inOwn.length > 1 && inOwn.every(({ verdict }) => verdict === "silent")) notes.push(`Every setting in ${own.files.map(({ file }) => file).join(" and ")} was silent. Perhaps the app lets that file win over the environment. Then nothing was broken, and these results are wrong`);
     return report;
   } finally {
     await launcher.close();

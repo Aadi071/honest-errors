@@ -1,6 +1,6 @@
 // The promises of the tool, F6 and F8 to F10, with real apps. F7 is in processes.test.ts.
 import { expect, test } from "vitest";
-import { type Mistake } from "../dist/index.js";
+import { text, type Mistake } from "../dist/index.js";
 // @ts-expect-error A plugin can be plain JavaScript, without types.
 import plugin from "../examples/broken-json-plugin.mjs";
 import { cli, env, folder, freePort, needs, run, verdicts } from "./fixture.js";
@@ -26,14 +26,14 @@ test("F6: values of settings that are not checked stay hidden too", async () => 
 });
 
 test("F8: optional settings do not change the score", async () => {
-  const [code, values] = [needs("A_KEY"), { A_KEY: "x", SENTRY_DSN: "https://key@sentry.example.com/1" }];
-  expect((await run(code, values)).score).toBe(40);
+  const [code, values] = [`${needs("A_KEY")}if (process.env.SENTRY_DSN !== "https://key@sentry.example.com/1") process.exit(1);`, { A_KEY: "x", SENTRY_DSN: "https://key@sentry.example.com/1" }];
+  expect((await run(code, values)).score).toBe(33);
   const config = JSON.stringify({ optional: [{ name: "SENTRY_DSN", reason: "Only used in production" }] });
   const report = await run(code, values, {}, { "honest-errors.config.json": config });
   expect(report.score).toBe(100);
   expect(report.optional).toEqual([{ setting: "SENTRY_DSN", mistakes: [], reason: "Only used in production" }]);
   const some = JSON.stringify({ optional: [{ name: "SENTRY_DSN", reason: "Only used in production", mistakes: ["missing", "empty"] }] });
-  expect(verdicts(await run(code, values, {}, { "honest-errors.config.json": some }))).toEqual({ "A_KEY missing": "clear", "A_KEY empty": "clear", "SENTRY_DSN wrong type": "silent", "SENTRY_DSN nothing listening": "silent" });
+  expect(verdicts(await run(code, values, {}, { "honest-errors.config.json": some }))).toEqual({ "A_KEY missing": "clear", "A_KEY empty": "clear", "SENTRY_DSN wrong type": "vague", "SENTRY_DSN nothing listening": "vague" });
 });
 
 test("a missing setting with a default does not count, and is listed", async () => {
@@ -41,12 +41,20 @@ test("a missing setting with a default does not count, and is listed", async () 
   const report = await run(code, { A_KEY: "x", POOL_SIZE: "5" });
   expect(verdicts(report)).toEqual({ "A_KEY missing": "clear", "A_KEY empty": "clear", "POOL_SIZE empty": "silent", "POOL_SIZE wrong type": "clear" });
   expect(report.startsWithout).toEqual(["POOL_SIZE"]);
-  expect(report.score).toBe(75);
+  expect(report.score).toBe(100);
+  expect(text(report)).toContain("Score 100: 3 of 3 setup mistakes explain themselves. 1 more is silent");
   const dir = folder({ "app.mjs": code, ".env.test": env({ A_KEY: "x", POOL_SIZE: "5" }) });
   const { code: exit, stdout } = await cli(["-e", ".env.test", "-o", "missing", "-s", "POOL_SIZE", "--", "node app.mjs"], dir);
-  expect(stdout).toContain("No message to judge: the app starts as usual without these settings");
+  expect(stdout).toContain("No message to judge: the app always starts and says nothing");
   expect(stdout).toContain("Starts without: POOL_SIZE. It does not count when missing. Check that it has a good default");
   expect(exit).toBe(0);
+});
+
+test("an app that never complains has no score", async () => {
+  const dir = folder({ "app.mjs": "", ".env.test": env({ A_KEY: "x", POOL_SIZE: "5" }) });
+  const { code, stdout } = await cli(["-e", ".env.test", "-f", "json", "--", "node app.mjs"], dir);
+  expect(JSON.parse(stdout)).toMatchObject({ score: null, counts: { silent: 3 }, startsWithout: ["A_KEY", "POOL_SIZE"] });
+  expect(code).toBe(0);
 });
 
 test("an app that starts but gives another answer did not start as if nothing happened", async () => {

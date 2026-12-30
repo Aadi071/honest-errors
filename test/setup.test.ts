@@ -14,9 +14,11 @@ test("an app that reads .env by itself: missing is not judged, and empty is trie
 
 test("a .env file that wins over the environment is noticed", async () => {
   const code = 'import { readFileSync } from "node:fs";\nimport { parseEnv } from "node:util";\nObject.assign(process.env, parseEnv(readFileSync(".env", "utf8")));\n' + needs("A_KEY", "B_KEY");
-  const report = await check({ dir: folder({ "app.mjs": code, ".env": "A_KEY=1\nB_KEY=2\n" }), command: "node app.mjs" });
-  expect(report.counts.silent).toBe(report.results.length);
-  expect(report.notes.join()).toContain("these results are wrong");
+  const dir = folder({ "app.mjs": code, ".env": "A_KEY=1\nB_KEY=2\n" });
+  const report = await check({ dir, command: "node app.mjs" });
+  expect([report.results, report.startsWithout]).toEqual([[], []]);
+  expect(report.unsure.find(({ mistake }) => mistake === "wrong type")?.reason).toBe("The app can read it from .env by itself, so perhaps that file wins over the environment, and nothing was broken");
+  expect((await cli(["--", "node app.mjs"], dir)).code).toBe(2);
 });
 
 test("a .env file in the folder above is noticed, up to the Git repo", async () => {

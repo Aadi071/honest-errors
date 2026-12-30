@@ -48,7 +48,7 @@ export interface Result {
 }
 
 export interface Report {
-  /** 0 to 100. `null` when nothing was judged. A result that is "partly" counts as half. */
+  /** 0 to 100. `null` when there was no message to judge. A result that is "partly" counts as half, and one that is "silent" does not count. */
   score: number | null;
   /** The lowest score that is accepted. */
   min: number;
