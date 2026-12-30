@@ -25,18 +25,19 @@ const set = (env: Env, { name }: Setting, value: string): Env => ({ ...env, [nam
 /** Another address of the same kind, where nothing answers. `undefined` for an address of the app itself. */
 export function nowhere(setting: Setting, about: About = {}): string | undefined {
   const { value } = setting;
-  const name = shortName(setting.name, about.prefix);
+  // APP_URL stays an address of the app when APP is what most names begin with.
+  const isNamed = (kind: RegExp): boolean => [setting.name, shortName(setting.name, about.prefix)].some((name) => kind.test(name));
   if (isHere(setting, about.url)) return undefined;
   const url = address(value);
   if (url) {
-    if (!url.host || PUBLIC.test(name)) return undefined;
+    if (!url.host || isNamed(PUBLIC)) return undefined;
     // `mongodb+srv` looks up a name, and refuses a port.
     return `${url.scheme}${url.signIn === undefined ? "" : `${url.signIn}@`}${/\+srv:/i.test(url.scheme) ? NO_HOST : NOWHERE}${url.rest}`;
   }
-  if (OWN.test(name)) return undefined;
+  if (isNamed(OWN)) return undefined;
   if (/^[\w.-]+:\d+$/.test(value)) return NOWHERE;
-  if (/PORT$/i.test(name) && isNumber(value)) return "1";
-  if (/HOST(NAME)?$/i.test(name) && /^[\w.:-]+$/.test(value)) return NO_HOST;
+  if (/PORT$/i.test(setting.name) && isNumber(value)) return "1";
+  if (/HOST(NAME)?$/i.test(setting.name) && /^[\w.:-]+$/.test(value)) return NO_HOST;
   return undefined;
 }
 

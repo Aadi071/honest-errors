@@ -45,17 +45,41 @@ const FRAME = /^\s+at\s|^\s*\.{3} \d+ more|^\s*#\d+\s|^\s+from .+:\d+:in |^\s*\d
 /** Details that Node prints below an error. The message above has them too. */
 const DETAIL = /^\s+\[?(errno|code|syscall|address|port|hostname|path|spawnargs|generatedMessage)\]?: .*,?$|^\s*[{}[\]],?\s*$/;
 
+/** Python puts "|" before each line of an exception group, and draws a line between the errors in it. */
+function ungroup(lines: string[]): string[] {
+  let inside = false;
+  return lines.map((line) => {
+    if (/\+ Exception Group Traceback \(most recent call last\):$/.test(line)) {
+      inside = true;
+      return "Traceback (most recent call last):";
+    }
+    if (!inside) return line;
+    if (/^\s+\+[+-]+( (\d+|\.{3}) -+)?$/.test(line)) return "";
+    const text = /^\s+\|(?: (.*))?$/.exec(line);
+    inside = text !== null;
+    return text ? (text[1] ?? "") : line;
+  });
+}
+
+/** The title of the box that Rich draws around a stack trace. It can be inside another box. */
+const BOX = /[╭┌+][─-]+ Traceback \(most recent call last\) [─-]+[╮┐+]/;
+
 /** Tell what the app says from where it happened. */
 export function read(output: string): Said {
   const said: Said = { lines: [], trace: [] };
-  const all = output.split(/\r?\n/).flatMap(unfold);
+  const all = ungroup(output.split(/\r?\n/).flatMap(unfold));
   for (let i = 0; i < all.length; i++) {
     const line = all[i]!;
     const drop = (until: number): void => {
       said.trace.push(...all.slice(i, until));
       i = until - 1;
     };
-    if (/^\s*File ".*", line \d+/.test(line)) {
+    const box = line.search(BOX);
+    if (box >= 0) {
+      let end = i + 1;
+      while (end < all.length && /[│|]/.test(all[end]![box] ?? "")) end++;
+      drop(/^[╰└+][─-]/.test(all[end]?.slice(box) ?? "") ? end + 1 : end);
+    } else if (/^\s*File ".*", line \d+/.test(line)) {
       // Python shows the code below each place. The error itself is further to the left.
       const indent = /^\s*/.exec(line)![0].length;
       let end = i + 1;

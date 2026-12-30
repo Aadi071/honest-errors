@@ -64,6 +64,57 @@ test("stack traces and shown code are not what the app says", () => {
   expect(judge(logged)).toMatchObject({ verdict: "vague", message: "message: connect failed" });
 });
 
+test("code in a Python exception group is not what the app says, and its messages are", () => {
+  const group = (message: string): string => `  + Exception Group Traceback (most recent call last):
+  |   File "/app/main.py", line 7, in <module>
+  |     asyncio.run(main())
+  |     ~~~~~~~~~~~^^^^^^^^
+  | ExceptionGroup: unhandled errors in a TaskGroup (2 sub-exceptions)
+  +-+---------------- 1 ----------------
+    | Traceback (most recent call last):
+    |   File "/app/main.py", line 3, in go
+    |     port = int(os.environ.get("DB_PORT"))
+    | TypeError: int() argument must be a string, not 'NoneType'
+    +---------------- 2 ----------------
+    | ExceptionGroup: inner (1 sub-exception)
+    +-+---------------- 1 ----------------
+      | Traceback (most recent call last):
+      |   File "/app/main.py", line 4, in b
+      |     raise ValueError(os.environ.get("DB_PORT"))
+      | ${message}
+      +------------------------------------
+| DB_HOST | cache |`;
+  expect(read(group("ValueError: no port")).lines).toEqual([
+    "ExceptionGroup: unhandled errors in a TaskGroup (2 sub-exceptions)", "TypeError: int() argument must be a string, not 'NoneType'", "ExceptionGroup: inner (1 sub-exception)", "ValueError: no port", "| DB_HOST | cache |",
+  ]);
+  expect(judge(group("ValueError: no port"))).toMatchObject({ verdict: "vague", message: "TypeError: int() argument must be a string, not 'NoneType'", reason: "Only the stack trace mentions DB_PORT" });
+  expect(judge(group("ValueError: DB_PORT is not set\n      |   give it a number"))).toMatchObject({ verdict: "clear", message: expect.stringContaining("ValueError: DB_PORT is not set\ngive it a number") });
+});
+
+test("code in a box from Rich is not what the app says, and another box is", () => {
+  const box = `┌────────────── Traceback (most recent call last) ───────────────┐
+│ /app/main.py:4 in <module>                                     │
+│                                                                │
+│ > 4 port = int(os.environ.get("DB_PORT"))                      │
+│                                                                │
+│ ┌──── locals ────┐                                             │
+│ │ name = DB_PORT │                                             │
+│ └────────────────┘                                             │
+└────────────────────────────────────────────────────────────────┘
+TypeError: int() argument must be a string`;
+  const round = box.replace(/[┌┐└┘]/g, (corner) => ({ "┌": "╭", "┐": "╮", "└": "╰", "┘": "╯" })[corner]!).replace("> 4", "❱ 4");
+  const ascii = box.replace(/[┌┐└┘]/g, "+").replaceAll("─", "-").replaceAll("│", "|");
+  for (const one of [box, round, ascii]) {
+    expect(read(one).lines).toEqual(["TypeError: int() argument must be a string"]);
+    expect(judge(one)).toMatchObject({ verdict: "vague", reason: "Only the stack trace mentions DB_PORT" });
+  }
+  // In an exception group, the message is in the outer box.
+  const inner = (message: string): string => ["┌─ Sub-exception #1 ─┐", ...box.split("\n").slice(0, -1).map((line) => `│ ${line} │`), `│ ${message} │`, "└──┘"].join("\n");
+  expect(judge(inner("TypeError: no number")).verdict).toBe("vague");
+  expect(judge(inner("ValueError: DB_PORT is not set")).verdict).toBe("clear");
+  expect(judge("╭─ Error ─────────────╮\n│ DB_PORT is required │\n╰─────────────────────╯").verdict).toBe("clear");
+});
+
 test("what the app also says when it is healthy does not count", () => {
   const healthy = "[10:00:01] Settings: DB_PORT=5432 HOST=db\nConnecting to db:5432";
   expect(judge("[10:07:44] Settings: DB_PORT=undefined HOST=db\nConnecting to db:NaN\nError: no", {}, healthy)).toMatchObject({ verdict: "vague", message: "Error: no" });
@@ -174,6 +225,12 @@ test("an address of the app itself is not one where something has to listen", ()
   expect(other("https://plc.directory", "PDS_DID_PLC_URL")).toBe("https://127.0.0.1:1");
   expect(other("cache.internal", "REDIS_HOST")).toBe("honest-errors.invalid");
   expect(other("5432", "PDS_DB_PORT")).toBe("1");
+  // Some names of its own begin like most others.
+  const app = { prefix: "APP" };
+  for (const name of ["APP_URL", "APP_SITE_URL"]) expect(MISTAKES.at(-1)!.appliesTo({ name, value: "http://shop.test:8080" }, app), name).toBe(false);
+  const api = { name: "APP_BILLING_URL", value: "http://shop.test:8080" };
+  expect(MISTAKES.at(-1)!.appliesTo(api, app)).toBe(true);
+  expect(MISTAKES.at(-1)!.break({}, api, "")).toEqual({ APP_BILLING_URL: "http://127.0.0.1:1" });
 });
 
 test("parts of a value are hidden too, and harmless values are not", () => {
