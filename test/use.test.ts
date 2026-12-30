@@ -3,6 +3,8 @@ import { expect, test } from "vitest";
 import { text, type Mistake } from "../dist/index.js";
 // @ts-expect-error A plugin can be plain JavaScript, without types.
 import plugin from "../examples/broken-json-plugin.mjs";
+// @ts-expect-error A plugin can be plain JavaScript, without types.
+import missingFilePlugin from "../examples/missing-file-plugin.mjs";
 import { cli, env, folder, freePort, needs, run, verdicts } from "./fixture.js";
 
 test("F6: real values never appear, in any format", async () => {
@@ -83,4 +85,21 @@ test("F10: the plugin for a broken JSON file works", async () => {
   const report = await run(code, { RULES_FILE: "rules.json" }, { plugins: [plugin as Mistake], only: ["broken JSON file"] }, { "rules.json": "{}" });
   expect(verdicts(report)).toEqual({ "RULES_FILE broken JSON file": "vague" });
   expect(report.results[0]!.message).toContain("SyntaxError");
+});
+
+test("F10: the plugin for a missing file works and ignores URL paths", async () => {
+  const missing = missingFilePlugin as Mistake;
+  expect(missing.appliesTo({ name: "TLS_CERT", value: "./certs/dev.pem" }, {})).toBe(true);
+  expect(missing.appliesTo({ name: "API_PATH", value: "/api/v1" }, {})).toBe(false);
+  expect(missing.appliesTo({ name: "CONFIG_URL", value: "https://example.org/config.json" }, {})).toBe(false);
+
+  const code = 'import { readFileSync } from "node:fs";\nreadFileSync(process.env.TLS_CERT, "utf8");';
+  const report = await run(
+    code,
+    { TLS_CERT: "dev.pem" },
+    { plugins: [missing], only: ["missing file"] },
+    { "dev.pem": "stub cert" },
+  );
+  expect(verdicts(report)).toEqual({ "TLS_CERT missing file": "partly" });
+  expect(report.results[0]!.message).toContain("missing-file.pem");
 });
