@@ -15,6 +15,18 @@ export function address(value: string): Address | undefined {
   return scheme === undefined ? undefined : { scheme, signIn, host: host!, rest: rest! };
 }
 
+/** A list of `host:port` pairs. Keep the sign-in and spaces around each address. */
+export function addressList(value: string) {
+  if (!value.includes(",")) return undefined;
+  const list = [];
+  for (const entry of value.split(",")) {
+    const [, before, signIn, host, after] = /^(\s*(?:([^\s/?#]+)@)?)([\w.-]+:\d+)(\s*)$/.exec(entry) ?? [];
+    if (!host) return undefined;
+    list.push({ entry: entry.trim(), before: before!, signIn, host, after: after! });
+  }
+  return list;
+}
+
 /** Host and port of an address, or of `host:port`. */
 export function place(value: string): { host: string; port: string } | undefined {
   const url = address(value);
@@ -47,6 +59,11 @@ const decoded = (text: string): string => {
   }
 };
 
+function signInParts(signIn = ""): string[] {
+  const [user = "", ...password] = signIn.split(":");
+  return [signIn, user, password.join(":")];
+}
+
 /** A value, and the parts of an address that a message can show without the rest. */
 export function parts(value: string): string[] {
   const all = [value, ...value.split(/\r?\n/).filter((line) => line.length >= 8)];
@@ -54,9 +71,11 @@ export function parts(value: string): string[] {
   if (url) {
     const hosts = url.host.split(",");
     const words = url.rest.split(/[/?#&=]/).filter((part) => part.length >= 6);
-    const [user = "", ...password] = (url.signIn ?? "").split(":");
-    all.push(url.signIn ?? "", user, password.join(":"), url.host, ...hosts, ...hosts.map((host) => host.replace(/:\d+$/, "")), url.rest, ...words);
+    all.push(...signInParts(url.signIn), url.host, ...hosts, ...hosts.map((host) => host.replace(/:\d+$/, "")), url.rest, ...words);
   } else if (/^[\w.-]+:\d+$/.test(value)) all.push(value.replace(/:\d+$/, ""));
+  else {
+    for (const { entry, signIn, host } of addressList(value) ?? []) all.push(entry, ...signInParts(signIn), host, host.replace(/:\d+$/, ""));
+  }
   return [...new Set(all.flatMap((part) => [part, decoded(part)]))].filter((part) => part.length > 1).sort((a, b) => b.length - a.length);
 }
 
