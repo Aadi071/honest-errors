@@ -198,8 +198,8 @@ test("the code is shown as the place of a setting before the example file", () =
 });
 
 test("tests, packages and unknown files are not read", () => {
-  for (const file of ["src/a.ts", ".env.example", ".example.env", "env.sample", "api/main.py", "src/main/resources/application-dev.yml"]) expect(isWanted(file), file).toBe(true);
-  for (const file of ["src/a.test.ts", "node_modules/x/a.js", "tests/a.py", "test_a.py", "dist/a.js", "README.md", ".env", "types.d.ts"]) expect(isWanted(file), file).toBe(false);
+  for (const file of ["src/a.ts", ".env.example", ".example.env", "env.sample", ".env.tpl", ".env.example.local", "api/main.py", "src/main/resources/application-dev.yml"]) expect(isWanted(file), file).toBe(true);
+  for (const file of ["src/a.test.ts", "node_modules/x/a.js", "tests/a.py", "test_a.py", "dist/a.js", "README.md", ".env", ".env.local", ".env.development.local", "types.d.ts"]) expect(isWanted(file), file).toBe(false);
 });
 
 test("an address where nothing listens is of the same kind", () => {
