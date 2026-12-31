@@ -255,6 +255,7 @@ test("a config with a mistake is refused", () => {
   expect(parseConfig(`\uFEFF${JSON.stringify(good)}`)).toEqual(rest);
   for (const [config, problem] of [
     ["{", "not valid JSON"], ["[]", "must be an object"], ['{"strat":"x"}', 'unknown setting "strat"'], ['{"ready":{"uri":"x"}}', 'unknown setting "uri"'], ['{"ready":{"seconds":0}}', "above 0"],
+    ['{"ready":{"url":"http://localhost:3000","line":"never printed"}}', 'use either "url" or "line" in "ready"'],
     ['{"optional":[{"name":"A"}]}', 'needs a "reason"'], ['{"optional":[{"name":"A","reason":"b","mistakes":[]}]}', "must be a list"], ['{"min":101}', "from 0 to 100"], ['{"start":1}', "must be a text"],
   ] as const) expect(() => parseConfig(config), config).toThrow(problem);
 });
