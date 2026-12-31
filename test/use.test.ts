@@ -43,8 +43,8 @@ test("F8: unknown optional names get a note even when only one setting is checke
   });
   expect(report.score).toBe(100);
   expect(report.notes.filter((note) => note.includes('"optional"'))).toEqual([
-    'SENTRY_DNS is listed in "optional" but is not a setting of this app',
-    'OLD_KEY is listed in "optional" but is not a setting of this app',
+    'SENTRY_DNS is listed in "optional", but was not found in the example file, the code or the file with settings',
+    'OLD_KEY is listed in "optional", but was not found in the example file, the code or the file with settings',
   ]);
 });
 
@@ -56,7 +56,7 @@ test("F8: settings in the base or without a value are still known", async () => 
   write(dir, { "app.mjs": needs("OLD_KEY", "UNSET_KEY"), ".env.test": env({ OLD_KEY: "x", UNSET_KEY: "" }) });
   const report = await check({ dir, base, command: "node app.mjs", envFile: ".env.test" });
   expect(report.unset).toEqual(["UNSET_KEY"]);
-  expect(report.notes).toEqual(['TYPO is listed in "optional" but is not a setting of this app']);
+  expect(report.notes).toEqual(['TYPO is listed in "optional", but was not found in the example file, the code or the file with settings']);
 });
 
 test("a missing setting with a default does not count, and is listed", async () => {

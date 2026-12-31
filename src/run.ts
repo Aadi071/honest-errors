@@ -66,7 +66,7 @@ export async function check(options: Options): Promise<Report> {
   const about: About = { ...(ready.url && { url: ready.url }), prefix: prefixOf([...names.keys()].filter((name) => healthy.env[name] ?? known[name])) };
   const notes: string[] = [];
   for (const name of new Set(config.optional.map((one) => one.name))) {
-    if (!names.has(name)) notes.push(`${name} is listed in "optional" but is not a setting of this app`);
+    if (!names.has(name)) notes.push(`${name} is listed in "optional", but was not found in the example file, the code or the file with settings`);
   }
   let base: string | undefined;
   if (options.base !== undefined) {
