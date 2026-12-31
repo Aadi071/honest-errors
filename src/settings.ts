@@ -7,7 +7,7 @@ export interface Place {
   line: number;
 }
 
-const EXAMPLES = /^(\.?env[._-](example|sample|template|dist|defaults?)|\.?(example|sample|template)\.env|\.env\.\w+\.(example|sample))$/i;
+const EXAMPLES = /^(\.?env[._-](example|sample|template|tpl|dist|defaults?)|\.?(example|sample|template|tpl)\.env|\.env\.\w+\.(example|sample)|\.env\.(example|sample|template|tpl)\.local)$/i;
 
 /** Set by the system, a shell, a package manager or CI. Nobody writes these in a setup guide. */
 const SYSTEM = new RegExp(

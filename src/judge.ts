@@ -64,12 +64,17 @@ function ungroup(lines: string[]): string[] {
 /** The title of the box that Rich draws around a stack trace. It can be inside another box. */
 const BOX = /[╭┌+][─-]+ Traceback \(most recent call last\) [─-]+[╮┐+]/;
 
+/** The errors for which Ruby shows the code, below the message and an empty line. */
+const RUBY = /\((NameError|NoMethodError|TypeError|ArgumentError)\)$/;
+
 /** Tell what the app says from where it happened. */
 export function read(output: string): Said {
   const said: Said = { lines: [], trace: [] };
   const all = ungroup(output.split(/\r?\n/).flatMap(unfold));
+  let ruby = false;
   for (let i = 0; i < all.length; i++) {
     const line = all[i]!;
+    ruby ||= RUBY.test(line);
     const drop = (until: number): void => {
       said.trace.push(...all.slice(i, until));
       i = until - 1;
@@ -89,6 +94,9 @@ export function read(output: string): Said {
       // Node shows the code between the place and a line with "^".
       const end = all.slice(i, i + 8).findIndex((next) => /^\s*\^+\s*$/.test(next));
       drop(end > 0 ? i + end + 1 : i + 1);
+    } else if (ruby && !line.trim() && all[i + 1]?.trim() && /^\s*\^+\s*$/.test(all[i + 2] ?? "")) {
+      drop(i + 3);
+      ruby = false;
     } else if (/^goroutine \d+ \[/.test(line)) {
       const end = all.indexOf("", i);
       drop(end < 0 ? all.length : end);

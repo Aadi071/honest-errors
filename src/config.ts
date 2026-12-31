@@ -44,6 +44,7 @@ export function parseConfig(text: string | undefined): Config {
       if (unknown !== undefined) return bad(`unknown setting "${unknown}" in "ready"`);
       if (url !== undefined && !filled(url)) return bad('"url" in "ready" must be a text');
       if (line !== undefined && !filled(line)) return bad('"line" in "ready" must be a text');
+      if (url !== undefined && line !== undefined) return bad('use either "url" or "line" in "ready"');
       if (seconds !== undefined && !(typeof seconds === "number" && seconds > 0)) return bad('"seconds" in "ready" must be a number above 0');
       config.ready = value as Config["ready"];
     } else if (key === "optional") {

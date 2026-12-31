@@ -2,8 +2,8 @@
 import path from "node:path";
 
 const MISSING_NAME = "missing-file";
-const URL_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
-const FILE_EXT = /\.(?:pem|crt|cer|key|p12|pfx|json|ya?ml|toml|ini|cfg|conf|env|xml|csv|txt|sqlite3?|db|log|wasm)$/i;
+const URL_PREFIX = /^[a-z][a-z0-9+.-]+:/i;
+const FILE_EXT = /\.(?:pem|crt|cer|key|p12|pfx|json|ya?ml|toml|ini|cfg|conf|env|xml|csv|txt|wasm)$/i;
 
 export default {
   name: "missing file",
