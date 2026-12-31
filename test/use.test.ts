@@ -1,9 +1,9 @@
 // The promises of the tool, F6 and F8 to F10, with real apps. F7 is in processes.test.ts.
 import { expect, test } from "vitest";
-import { text, type Mistake } from "../dist/index.js";
+import { check, text, type Mistake } from "../dist/index.js";
 // @ts-expect-error A plugin can be plain JavaScript, without types.
 import plugin from "../examples/broken-json-plugin.mjs";
-import { cli, env, folder, freePort, needs, run, verdicts } from "./fixture.js";
+import { cli, commit, env, folder, freePort, git, needs, run, verdicts, write } from "./fixture.js";
 
 test("F6: real values never appear, in any format", async () => {
   const secrets = { DATABASE_URL: "postgres://admin:hunter22@db.internal.example/shop", API_TOKEN: "tok_1234567890", SHORT_PASSWORD: "abc" };
@@ -34,6 +34,29 @@ test("F8: optional settings do not change the score", async () => {
   expect(report.optional).toEqual([{ setting: "SENTRY_DSN", mistakes: [], reason: "Only used in production" }]);
   const some = JSON.stringify({ optional: [{ name: "SENTRY_DSN", reason: "Only used in production", mistakes: ["missing", "empty"] }] });
   expect(verdicts(await run(code, values, {}, { "honest-errors.config.json": some }))).toEqual({ "A_KEY missing": "clear", "A_KEY empty": "clear", "SENTRY_DSN wrong type": "vague", "SENTRY_DSN nothing listening": "vague" });
+});
+
+test("F8: unknown optional names get a note even when only one setting is checked", async () => {
+  const optional = ["SENTRY_DNS", "SENTRY_DSN", "OLD_KEY", "OLD_KEY"].map((name) => ({ name, reason: "Production only" }));
+  const report = await run(needs("A_KEY", "SENTRY_DSN"), { A_KEY: "x", SENTRY_DSN: "y" }, { settings: ["A_KEY"], only: ["missing"] }, {
+    "honest-errors.config.json": JSON.stringify({ optional }),
+  });
+  expect(report.score).toBe(100);
+  expect(report.notes.filter((note) => note.includes('"optional"'))).toEqual([
+    'SENTRY_DNS is listed in "optional", but was not found in the example file, the code or the file with settings',
+    'OLD_KEY is listed in "optional", but was not found in the example file, the code or the file with settings',
+  ]);
+});
+
+test("F8: settings in the base or without a value are still known", async () => {
+  const optional = ["OLD_KEY", "UNSET_KEY", "TYPO"].map((name) => ({ name, reason: "Production only" }));
+  const dir = folder({ "app.mjs": needs("OLD_KEY"), "honest-errors.config.json": JSON.stringify({ optional }) });
+  git(dir, "init", "--quiet");
+  const base = commit(dir, "first");
+  write(dir, { "app.mjs": needs("OLD_KEY", "UNSET_KEY"), ".env.test": env({ OLD_KEY: "x", UNSET_KEY: "" }) });
+  const report = await check({ dir, base, command: "node app.mjs", envFile: ".env.test" });
+  expect(report.unset).toEqual(["UNSET_KEY"]);
+  expect(report.notes).toEqual(['TYPO is listed in "optional", but was not found in the example file, the code or the file with settings']);
 });
 
 test("a missing setting with a default does not count, and is listed", async () => {
