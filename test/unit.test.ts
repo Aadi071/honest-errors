@@ -64,6 +64,20 @@ test("stack traces and shown code are not what the app says", () => {
   expect(judge(logged)).toMatchObject({ verdict: "vague", message: "message: connect failed" });
 });
 
+test("code that Ruby shows below an error is not what the app says", () => {
+  // Real output of Ruby 3.3.8 and 4.1.0.
+  const old = "nilcall.rb:2:in `connect': undefined method `to_str' for nil (NoMethodError)\n\n  port = ENV[\"DB_PORT\"].to_str + 1\n                       ^^^^^^^\n\tfrom nilcall.rb:4:in `<main>'";
+  expect(read(old).lines).toEqual(["nilcall.rb:2:in `connect': undefined method `to_str' for nil (NoMethodError)"]);
+  const now = "integer.rb:1:in 'Kernel#Integer': can't convert nil into Integer (TypeError)\n\nport = Integer(ENV[\"DB_PORT\"])\n               ^^^^^^^^^^^^^^\n\tfrom integer.rb:1:in '<main>'";
+  for (const one of [old, now]) expect(judge(one)).toMatchObject({ verdict: "vague", reason: "Only the stack trace mentions DB_PORT" });
+  // The message can have more lines, and each cause has its own code.
+  const both = (line: string): string => `multi.rb:4:in '<main>': bad setup (ArgumentError)\n${line}\n\n  raise ArgumentError, "bad setup\\nDB_PORT is not a number"\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nmulti.rb:2:in 'Kernel#Integer': can't convert nil into Integer (TypeError)\n\n  Integer(ENV["DB_PORT"])\n          ^^^^^^^^^^^^^^\n\tfrom multi.rb:2:in '<main>'`;
+  expect(judge(both("Not a number")).verdict).toBe("vague");
+  expect(judge(both("DB_PORT is not a number")).verdict).toBe("clear");
+  // Other tools mark a place in the same way, and what they show counts.
+  for (const title of ["Error: cannot read the settings", "app.rb:9:in 'load': cannot read the settings (Settings::ParseError)"]) expect(judge(`${title}\n\nDB_PORT=abc\n        ^^^`).verdict).toBe("clear");
+});
+
 test("code in a Python exception group is not what the app says, and its messages are", () => {
   const group = (message: string): string => `  + Exception Group Traceback (most recent call last):
   |   File "/app/main.py", line 7, in <module>
