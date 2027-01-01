@@ -1,6 +1,6 @@
 {
   "name": "honest-errors",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Break your app's setup on purpose, one setting at a time, and check whether the error names the cause.",
   "keywords": [
     "environment-variables",
