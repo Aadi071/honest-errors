@@ -198,8 +198,8 @@ test("settings are found in many languages", () => {
   expect(found("a.php", 'getenv("A_A"); $_ENV["B_B"]; env("C_C", 1)')).toEqual(["A_A", "B_B", "C_C"]);
   expect(found("A.java", 'System.getenv("A_A"); @Value("${B_B:x}")')).toEqual(["A_A", "B_B"]);
   expect(found("src/application.yml", "url: ${A_A}\nx: ${B_B:1}")).toEqual(["A_A", "B_B"]);
-  expect(found("a.rs", 'env::var("A_A")')).toEqual(["A_A"]);
-  expect(found("a.cs", 'Environment.GetEnvironmentVariable("A_A")')).toEqual(["A_A"]);
+  expect(found("a.rs", 'env::var("A_A"); dotenvy::var("B_B"); dotenvy::var_os("C_C")')).toEqual(["A_A", "B_B", "C_C"]);
+  expect(found("a.cs", 'Environment.GetEnvironmentVariable("A_A"); builder.Configuration["B_B"]; _configuration["C_C"]')).toEqual(["A_A", "B_B", "C_C"]);
   expect(found("a.ex", 'System.fetch_env!("A_A")')).toEqual(["A_A"]);
   expect(found(".env.example", "# A comment\nA_A=1\nexport B_B = 2\n#C_C=3\nPATH=x\nlower=1")).toEqual(["A_A", "B_B", "lower"]);
 });
