@@ -223,6 +223,11 @@ test("an address where nothing listens is of the same kind", () => {
   expect(other("mongodb+srv://me:p%40w@cluster.example.net/x")).toBe("mongodb+srv://me:p%40w@honest-errors.invalid/x");
   expect(other("jdbc:postgresql://db:5432/shop")).toBe("jdbc:postgresql://127.0.0.1:1/shop");
   expect(other("db:5432")).toBe("127.0.0.1:1");
+  expect(other("a:9092,b:9092", "KAFKA_BROKERS")).toBe("127.0.0.1:1,127.0.0.1:1");
+  expect(other(" me:pw@a:9092 , other:p%40ss@b:9093,cache-3.local:9094 ")).toBe(" me:pw@127.0.0.1:1 , other:p%40ss@127.0.0.1:1,127.0.0.1:1 ");
+  for (const value of ["a:9092,b", "a:9092,,b:9092", "a:9092,b:9092/other"]) expect(other(value), value).toBeUndefined();
+  for (const name of ["SERVER_HOST", "CORS_ORIGINS"]) expect(other("a:9092,b:9092", name), name).toBeUndefined();
+  expect(nowhere({ name: "KAFKA_BROKERS", value: "a:9092, me:pw@127.0.0.1:3000" }, { url: "http://localhost:3000/health" })).toBeUndefined();
   expect(other("5432", "DB_PORT")).toBe("1");
   expect(other("db.internal", "DB_HOST")).toBe("honest-errors.invalid");
   for (const [value, name] of [["sqlite:///db.sqlite3", "X"], ["3000", "PORT"], ["0.0.0.0", "HOST"], ["3000", "SERVER_PORT"], ["12", "RETRIES"], ["a sentence", "X"]]) expect(other(value!, name), name).toBeUndefined();
@@ -254,6 +259,9 @@ test("parts of a value are hidden too, and harmless values are not", () => {
   expect(mask("test latest eu neutral")).toBe("*** latest *** neutral");
   expect(mask('line one of it / line \\"two\\" of it / ghs_12345678')).toBe("*** / *** / ***");
   expect(parts("https://hooks.example.com/services/T0001/secretpart")).toContain("secretpart");
+  const brokers = masker([["KAFKA_BROKERS", "me:pw@a:9092, other:s%40fe@broker.local:9093,localhost:9094"]], []);
+  expect(brokers("me pw me:pw@a:9092 a:9092 other s%40fe s@fe broker.local:9093 broker.local")).toBe("*** *** *** *** *** *** *** *** ***");
+  expect(brokers("localhost:9094 9092 debug")).toBe("localhost:9094 9092 debug");
   expect(masker([], [])("x")).toBe("x");
 });
 

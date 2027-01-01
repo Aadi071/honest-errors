@@ -1,4 +1,4 @@
-import { address, isNumber, LOCAL, place, shortName } from "./values.js";
+import { address, addressList, isNumber, LOCAL, place, shortName } from "./values.js";
 import type { About, Env, Mistake, Setting } from "./types.js";
 
 /** Port 1 is reserved, and nothing uses it. */
@@ -35,6 +35,11 @@ export function nowhere(setting: Setting, about: About = {}): string | undefined
     return `${url.scheme}${url.signIn === undefined ? "" : `${url.signIn}@`}${/\+srv:/i.test(url.scheme) ? NO_HOST : NOWHERE}${url.rest}`;
   }
   if (isNamed(OWN)) return undefined;
+  const list = addressList(value);
+  if (list) {
+    if (isNamed(PUBLIC) || list.some(({ host }) => isHere({ ...setting, value: host }, about.url))) return undefined;
+    return list.map(({ before, after }) => `${before}${NOWHERE}${after}`).join(",");
+  }
   if (/^[\w.-]+:\d+$/.test(value)) return NOWHERE;
   if (/PORT$/i.test(setting.name) && isNumber(value)) return "1";
   if (/HOST(NAME)?$/i.test(setting.name) && /^[\w.:-]+$/.test(value)) return NO_HOST;
