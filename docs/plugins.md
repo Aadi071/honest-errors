@@ -31,4 +31,4 @@ interface About {
 
 **`clues`** returns words that show that a message is about this mistake, such as the name of the broken file. A message with a clue, but without the name of the setting, is "Partly".
 
-[`examples/broken-json-plugin.mjs`](../examples/broken-json-plugin.mjs) is a small, complete example.
+[`examples/broken-json-plugin.mjs`](../examples/broken-json-plugin.mjs) is a small, complete example. [`examples/missing-file-plugin.mjs`](../examples/missing-file-plugin.mjs) checks settings that point to a file when that file does not exist.
