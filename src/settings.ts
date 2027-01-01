@@ -44,8 +44,8 @@ const LANGUAGES: [RegExp, string[]][] = [
   [/\.php$/, [String.raw`\bgetenv${QUOTED}`, String.raw`\$_(?:ENV|SERVER)\[\s*["']${NAME}["']\s*\]`, HELPER]],
   [/\.(java|kts?|scala|groovy)$/, [...JVM, ...HOLES]],
   [/(^|\/)application[\w-]*\.(ya?ml|properties)$/, HOLES],
-  [/\.rs$/, [String.raw`\benv::var(?:_os)?${QUOTED}`]],
-  [/\.(cs|fs|vb)$/, [String.raw`\bGetEnvironmentVariable${QUOTED}`]],
+  [/\.rs$/, [String.raw`\b(?:env|dotenvy)::var(?:_os)?${QUOTED}`]],
+  [/\.(cs|fs|vb)$/, [String.raw`\bGetEnvironmentVariable${QUOTED}`, String.raw`\b_?[cC]onfiguration\[\s*"${NAME}"\s*\]`]],
   [/\.exs?$/, [String.raw`\bSystem\.(?:get_env|fetch_env!?)${QUOTED}`]],
 ];
 
